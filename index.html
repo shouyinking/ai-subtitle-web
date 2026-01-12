@@ -1,31 +1,30 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>🌏 AI 字幕翻译工具</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-slate-50">
     <div id="root"></div>
 
-    <script type="module">
-        import React, { useState, useEffect } from 'https://esm.sh/react@18.2.0';
-        import ReactDOM from 'https://esm.sh/react-dom@18.2.0';
+    <script type="text/babel">
+        const { useState } = React;
 
         const SubtitleTranslator = () => {
-            // 状态管理：完全保留你原始文件的初始值
             const [apiKey, setApiKey] = useState('');
             const [model, setModel] = useState('gemini-2.5-flash-lite');
             const [mode, setMode] = useState('bilingual');
-            const [targetLang, setTargetLang] = useState('zh');
             const [file, setFile] = useState(null);
             const [subtitles, setSubtitles] = useState([]);
             const [translating, setTranslating] = useState(false);
             const [progress, setProgress] = useState(0);
             const [showSettings, setShowSettings] = useState(true);
 
-            // 解析 SRT 逻辑 (还原自你的原始代码)
             const parseSubtitle = (content) => {
                 const lines = content.replace(/\r\n/g, '\n').split('\n');
                 const subs = [];
@@ -57,7 +56,6 @@
                 return subs;
             };
 
-            // 批量翻译逻辑 (调用你指定的 api.vveai.com 接口)
             const translateBatch = async (texts) => {
                 const numbered = texts.map((t, i) => `${i + 1}. ${t}`).join('\n');
                 const prompt = `你是专业字幕翻译。将以下文本翻译成中文，按原编号返回，每行一条翻译，不要编号和解释：\n\n${numbered}`;
@@ -71,7 +69,7 @@
                         body: JSON.stringify({
                             model: model,
                             messages: [
-                                { role: 'system', content: '你是专业字幕翻译，保持人名地名术语一致性' },
+                                { role: 'system', content: '你是专业字幕翻译' },
                                 { role: 'user', content: prompt }
                             ],
                             temperature: 0.3,
@@ -79,34 +77,25 @@
                     });
                     const data = await response.json();
                     const result = data.choices[0].message.content.trim();
-                    // 分割结果并去除可能的编号前缀
-                    return result.split('\n')
-                        .map(l => l.replace(/^\d+[\.、\s]*/, '').trim())
-                        .filter(l => l)
-                        .slice(0, texts.length);
+                    return result.split('\n').map(l => l.replace(/^\d+[\.、\s]*/, '').trim()).filter(l => l);
                 } catch (e) {
-                    console.error(e);
-                    return texts.map(t => `[翻译失败]`);
+                    return texts.map(() => "[失败]");
                 }
             };
 
             const startTranslation = async () => {
-                if (!apiKey) return alert("请先输入 API Key");
+                if (!apiKey) return alert("请输入 API Key");
                 setTranslating(true);
-                const batchSize = model.includes('gemini') ? 20 : 15;
-                const total = subtitles.length;
-                
-                for (let i = 0; i < total; i += batchSize) {
+                const batchSize = 15;
+                for (let i = 0; i < subtitles.length; i += batchSize) {
                     const batch = subtitles.slice(i, i + batchSize);
-                    const translations = await translateBatch(batch.map(s => s.text));
+                    const trans = await translateBatch(batch.map(s => s.text));
                     setSubtitles(prev => {
-                        const updated = [...prev];
-                        translations.forEach((trans, j) => {
-                            if (i + j < total) updated[i + j].translation = trans;
-                        });
-                        return updated;
+                        const next = [...prev];
+                        trans.forEach((t, j) => { if(i+j < next.length) next[i+j].translation = t; });
+                        return next;
                     });
-                    setProgress(Math.min(100, Math.round(((i + batchSize) / total) * 100)));
+                    setProgress(Math.round(((i + batchSize) / subtitles.length) * 100));
                 }
                 setTranslating(false);
             };
@@ -115,21 +104,69 @@
                 let content = '';
                 subtitles.forEach((sub, i) => {
                     content += `${i + 1}\n${sub.start} --> ${sub.end}\n`;
-                    if (mode === 'bilingual') {
-                        content += `${sub.text}\n${sub.translation}\n\n`;
-                    } else {
-                        content += `${sub.translation}\n\n`;
-                    }
+                    content += mode === 'bilingual' ? `${sub.text}\n${sub.translation}\n\n` : `${sub.translation}\n\n`;
                 });
                 const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
                 const url = URL.createObjectURL(blob);
                 const a = document.createElement('a');
                 a.href = url;
-                a.download = file.name.replace(/\.(srt|vtt)$/i, `_翻译.srt`);
+                a.download = `translated.srt`;
                 a.click();
             };
 
-            // 使用 React.createElement 构建 UI，避免环境配置烦恼
-            const e = React.createElement;
+            return (
+                <div className="max-w-4xl mx-auto p-6">
+                    <div className="text-center my-10">
+                        <h1 className="text-4xl font-bold text-slate-800">🌏 字幕翻译工具</h1>
+                        <p className="text-slate-500 mt-2">部署成功！请配置 API 后开始使用</p>
+                    </div>
 
-            return e('div', { className: 'max-w-4xl mx-auto
+                    {showSettings && (
+                        <div className="bg-white p-6 rounded-2xl shadow-sm border mb-6 space-y-4">
+                            <div>
+                                <label className="block text-sm font-medium mb-1">API Key</label>
+                                <input type="password" value={apiKey} onChange={e => setApiKey(e.target.value)} className="w-full p-2 border rounded-xl" />
+                            </div>
+                            <div className="grid grid-cols-2 gap-4">
+                                <select value={model} onChange={e => setModel(e.target.value)} className="p-2 border rounded-xl">
+                                    <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite</option>
+                                    <option value="gpt-4o-mini">GPT-4o-Mini</option>
+                                </select>
+                                <select value={mode} onChange={e => setMode(e.target.value)} className="p-2 border rounded-xl">
+                                    <option value="bilingual">双语模式</option>
+                                    <option value="translation">纯翻译模式</option>
+                                </select>
+                            </div>
+                        </div>
+                    )}
+
+                    <div className="bg-white p-10 border-2 border-dashed rounded-2xl text-center mb-6">
+                        <input type="file" accept=".srt" onChange={async e => {
+                            const f = e.target.files[0];
+                            if(!f) return;
+                            setFile(f);
+                            const text = await f.text();
+                            setSubtitles(parseSubtitle(text).map(s => ({...s, translation: ''})));
+                            setShowSettings(false);
+                        }} />
+                    </div>
+
+                    {file && (
+                        <div className="flex gap-4">
+                            <button onClick={startTranslation} disabled={translating} className="flex-1 bg-blue-600 text-white p-4 rounded-xl font-bold disabled:opacity-50">
+                                {translating ? `进度 ${progress}%` : '开始翻译'}
+                            </button>
+                            {subtitles.some(s => s.translation) && (
+                                <button onClick={exportSubtitle} className="bg-green-600 text-white p-4 rounded-xl font-bold">导出</button>
+                            )}
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<SubtitleTranslator />);
+    </script>
+</body>
+</html>
